@@ -1,0 +1,88 @@
+{
+  "version": "4.2.1",
+  "build": "270692",
+  "arch": "arm64",
+  "payloadSha256": "1e9224f77921873f96ccc8559972a76bd31974a7f94831b23c0cf473eecb4f36",
+  "readOnly": true,
+  "recordLayout": "4.2.1",
+  "taskContextTlsOffset": "0x8d58130",
+  "sessionServiceMarkerOffset": "0x887cb08",
+  "enumeration": {
+    "offset": "0x2bc3d54",
+    "signature": "fc6fbaa9fa6701a9f85f02a9f65703a9f44f04a9fd7b05a9fd430191ff4308d1",
+    "managerCallOffset": 108,
+    "scanPattern": "fc 6f ba a9 fa 67 01 a9 f8 5f 02 a9 f6 57 03 a9 f4 4f 04 a9 fd 7b 05 a9 fd 43 01 91 ff 43 08 d1 f3 03 08 aa f7 c3 02 91 c8 d0 02 b0 08 79 41 f9 08 01 40 f9 a8 83 1a f8 8a 1c f1 94 f4 03 00 aa 00 e4 00 6f 60 02 00 ad 08 f0 a7 d2 48 55 d5 f2 48 55 f5 f2 68 12 00 f9 40 e5 05 4f e0 02 00 ad a8 aa ca 92 48 55 f5 f2 e8 6b 00 f9 29 c4 45 94 08 00 40 f9 09 35 40 f9 e8 83 03 91 20 01 3f d6 : ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff"
+  },
+  "initialMessages": {
+    "offset": "0x2a1c8e0",
+    "signature": "fc6fbaa9fa6701a9f85f02a9f65703a9f44f04a9fd7b05a9fd430191ffc30cd1fc0303aaf50302aaf60301aaf70300aa"
+  },
+  "pagedMessages": {
+    "offset": "0x2a1dbc0",
+    "signature": "fc6fbaa9fa6701a9f85f02a9f65703a9f44f04a9fd7b05a9fd430191ff030dd1f40304aaf50303aaf60302aaf70301aa"
+  },
+  "accountServices": {
+    "offset": "0x3c4e910",
+    "signature": "091840f90080c23c0001803d890000b42821009129008052080129f8c0035fd6"
+  },
+  "voiceAudioPath": {
+    "offset": "0x2d6a178",
+    "signature": "ff0304d1fc6f0aa9fa670ba9f85f0ca9f6570da9f44f0ea9fd7b0fa9fdc30391"
+  },
+  "voiceDataGetter": {
+    "offset": "0x2a21218",
+    "signature": "ff8302d1f65707a9f44f08a9fd7b09a9fd430291f30302aaf60301aaf40300aa"
+  },
+  "messageUiDestructor": {
+    "offset": "0x4269f08",
+    "signature": "f44fbea9fd7b01a9fd430091f30300aa149041f9b40000b48822009109008092"
+  },
+  "sessionService": {
+    "offset": "0x3beb738",
+    "signature": "ffc302d1fa6706a9f85f07a9f65708a9f44f09a9fd7b0aa9fd830291f40301aa"
+  },
+  "isMinimizedSession": {
+    "offset": "0x428efc0",
+    "signature": "f44fbea9fd7b01a9fd430091f30300aae85ffa9780000034683e41b908010412"
+  },
+  "isPinnedSession": {
+    "offset": "0x428efb0",
+    "signature": "08f44439000d0353c0035fd600000000f44fbea9fd7b01a9fd430091f30300aa"
+  },
+  "taskContextGuard": {
+    "offset": "0x5d2bbb8",
+    "signature": "f44fbea9fd7b01a9fd430091f30300aa608101b000c00491080040f900013fd6"
+  },
+  "contactService": {
+    "offset": "0x20f25ec",
+    "signature": "ffc301d1f44f05a9fd7b06a9fd830191f40300aaf30308aaa83b039008212091"
+  },
+  "contactDisplayName": {
+    "offset": "0x26277fc",
+    "signature": "ff8307d1fc6f1aa9f6571ba9f44f1ca9fd7b1da9fd430791f50302aaf40301aa"
+  },
+  "messageService": {
+    "offset": "0x236e330",
+    "signature": "ffc301d1f44f05a9fd7b06a9fd830191f40300aaf30308aa682803d008211b91"
+  },
+  "copySessions": {
+    "offset": "0x242b8b4",
+    "signature": "f657bda9f44f01a9fd7b02a9fd830091f30300aa00e4006f000000ad202040bd"
+  },
+  "sessionDestructor": {
+    "offset": "0x1e7750",
+    "signature": "f85fbca9f65701a9f44f02a9fd7b03a9fdc30091f30300aa089cc939a806f837"
+  },
+  "messageUiConversion": {
+    "offset": "0x2a4a550",
+    "signature": "fc6fbaa9fa6701a9f85f02a9f65703a9f44f04a9fd7b05a9fd430191ff8315d1f60301aaf40300aaf30308aa88dc02d0"
+  },
+  "makeNativeUuid": {
+    "offset": "0x325700",
+    "signature": "ff4302d1f44f07a9fd7b08a9fd030291f30308aaa81504f0087941f9080140f9"
+  },
+  "makeUiSendInfo": {
+    "offset": "0x83fb0c",
+    "signature": "f657bda9f44f01a9fd7b02a9fd830091f40308aa00868052d9297f95f30300aa"
+  }
+}

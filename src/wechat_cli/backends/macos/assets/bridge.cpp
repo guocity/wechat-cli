@@ -49,26 +49,35 @@ static void quote(std::string &out, const std::string &value, size_t maximum = 6
     out += '"';
     if (out.size() > 16 * 1024 * 1024) throw std::runtime_error("native_result_too_large");
 }
-struct alignas(8) RawRecord {
-    unsigned char bytes[0x278];
+// The vendor returns libc++ containers by value. Their element type must match
+// the selected build for iteration, destruction and sized deallocation.
+struct LegacyLayout {
+    static constexpr size_t rawSize=0x278, uiSize=0x350, sessionSize=0x218;
+    static constexpr size_t id=0xf8, timestamp=0x114, content=0x130;
+};
+struct Layout421 {
+    static constexpr size_t rawSize=0x260, uiSize=0x330, sessionSize=0x268;
+    static constexpr size_t id=0xe0, timestamp=0xfc, content=0x118;
+};
+template<class Layout> struct alignas(8) RawRecord {
+    unsigned char bytes[Layout::rawSize];
     ~RawRecord() {
         void **vtable; std::memcpy(&vtable,bytes,sizeof(vtable));
         if (vtable) reinterpret_cast<void (*)(void *)>(vtable[0])(this);
     }
 };
-static_assert(sizeof(RawRecord) == 0x278, "Unsupported record stride");
-using Records = std::vector<RawRecord>;
-using MessageGetter = Records (*)(void *,const std::string &,uint32_t,void *);
+template<class Layout> using Records = std::vector<RawRecord<Layout>>;
+template<class Layout> using MessageGetter = Records<Layout> (*)(void *,const std::string &,uint32_t,void *);
 static thread_local void *sessionDestroy;
-struct alignas(8) SessionRecord {
-    unsigned char bytes[0x218];
+template<class Layout> struct alignas(8) SessionRecord {
+    unsigned char bytes[Layout::sessionSize];
     ~SessionRecord(){reinterpret_cast<void (*)(void *)>(sessionDestroy)(this);}
 };
-using Sessions=std::unordered_map<std::string,SessionRecord>;
-static_assert(sizeof(Sessions)==40,"Unsupported session-map ABI");
+template<class Layout> using Sessions=std::unordered_map<std::string,SessionRecord<Layout>>;
 struct RecentFunctions { void *services; void *messages; void *initial; void *sessionGetter;
     void *sessionMarker; void *copySessions; void *destroySession; void *isFolded; void *isPinned; };
-extern "C" const char *bridge_read_chats_v2(void *enumeration, void *accountGetter, void *manager,void *nameFunctions,void *recentFunctions) {
+template<class Layout> static const char *readChats(void *enumeration, void *accountGetter, void *manager,void *nameFunctions,void *recentFunctions) {
+    static_assert(sizeof(Sessions<Layout>)==40,"Unsupported session-map ABI");
     try {
         const auto account = reinterpret_cast<SharedGetter>(accountGetter)(manager);
         if (!account) { bridgeResult = "{\"error\":\"native_account_not_ready\"}"; return bridgeResult.c_str(); }
@@ -81,7 +90,7 @@ extern "C" const char *bridge_read_chats_v2(void *enumeration, void *accountGett
         if(recent&&!messages)throw std::runtime_error("native_message_service_not_ready");
         // Same service, snapshot copy and record destructor used by native
         // GetAllSessionInf. Read folder membership from the native predicate.
-        Sessions sessions;
+        Sessions<Layout> sessions;
         std::unordered_map<std::string,bool> foldedSessions,pinnedSessions;
         if(recent){
             void *marker=recent->sessionMarker;
@@ -120,10 +129,10 @@ extern "C" const char *bridge_read_chats_v2(void *enumeration, void *accountGett
                 const bool folded=entry->second;
                 json += ",\"isPinned\":"+std::string(pinnedSessions.at(chat.second.first)?"true":"false");
                 json += ",\"isMinimized\":"+std::string(folded?"true":"false");
-                const auto records=reinterpret_cast<MessageGetter>(recent->initial)(messages.get(),chat.second.first,1,options);
+                const auto records=reinterpret_cast<MessageGetter<Layout>>(recent->initial)(messages.get(),chat.second.first,1,options);
                 if(records.size()>1)throw std::runtime_error("native_message_layout_unverified");
                 uint32_t latest=0;
-                if(!records.empty())std::memcpy(&latest,records.front().bytes+0x114,4);
+                if(!records.empty())std::memcpy(&latest,records.front().bytes+Layout::timestamp,4);
                 json += ",\"lastMessageTime\":"+std::to_string(latest);
             }
             json += ",\"source\":\"native\"}";
@@ -134,15 +143,20 @@ extern "C" const char *bridge_read_chats_v2(void *enumeration, void *accountGett
     } catch (...) { bridgeResult = "{\"error\":\"native_conversation_layout_unverified\"}"; }
     return bridgeResult.c_str();
 }
+extern "C" const char *bridge_read_chats_v2(void *a,void *b,void *c,void *d,void *e) {
+    return readChats<LegacyLayout>(a,b,c,d,e);
+}
+extern "C" const char *bridge_read_chats_421(void *a,void *b,void *c,void *d,void *e) {
+    return readChats<Layout421>(a,b,c,d,e);
+}
 static thread_local void *uiDestroy;
-struct alignas(8) UiRecord {
-    unsigned char bytes[0x350];
+template<class Layout> struct alignas(8) UiRecord {
+    unsigned char bytes[Layout::uiSize];
     ~UiRecord(){reinterpret_cast<void (*)(void *)>(uiDestroy)(this);}
 };
-static_assert(sizeof(UiRecord)==0x350,"Unsupported UI record stride");
-using UiRecords=std::vector<UiRecord>;
-static uint64_t uiInteger64(const UiRecord &record,size_t offset);
-static const std::string &uiField(const UiRecord &record,size_t offset);
+template<class Layout> using UiRecords=std::vector<UiRecord<Layout>>;
+template<class Layout> static uint64_t uiInteger64(const UiRecord<Layout> &record,size_t offset){uint64_t value;std::memcpy(&value,record.bytes+offset,8);return value;}
+template<class Layout> static const std::string &uiField(const UiRecord<Layout> &record,size_t offset){return *reinterpret_cast<const std::string *>(record.bytes+offset);}
 struct VoiceTask {std::function<void(const void *)> factory;std::weak_ptr<void> owner;uint64_t token;};
 struct VoiceHandle {uint64_t id;std::shared_ptr<void> resolver;std::shared_ptr<void> owner;};
 struct VoiceLocation {const char *name;const char *file;uint64_t line;void *caller;};
@@ -177,9 +191,9 @@ extern "C" const char *bridge_start_voice_transcription(void *accountGetter,void
         size_t pending=0;for(const auto &entry:voiceJobs){std::lock_guard<std::mutex> guard(entry.second->mutex);pending+=entry.second->state=="pending";}
         if(pending>=2||voiceJobs.size()>=32){bridgeResult="{\"error\":\"native_bridge_busy\"}";return bridgeResult.c_str();}
         const std::string chatId(chat);alignas(8) unsigned char options[80]={};float factor=1;std::memcpy(options+32,&factor,4);options[0x4c]=1;
-        const auto raw=reinterpret_cast<MessageGetter>(api.initial)(service.get(),chatId,100,options);
-        uiDestroy=api.destroy;const auto records=reinterpret_cast<UiRecords (*)(const std::string &,const Records &)>(api.convert)(chatId,raw);
-        const UiRecord *selected=nullptr;for(const auto &record:records)if(std::to_string(uiInteger64(record,0x90))==id){selected=&record;break;}
+        const auto raw=reinterpret_cast<MessageGetter<LegacyLayout>>(api.initial)(service.get(),chatId,100,options);
+        uiDestroy=api.destroy;const auto records=reinterpret_cast<UiRecords<LegacyLayout> (*)(const std::string &,const Records<LegacyLayout> &)>(api.convert)(chatId,raw);
+        const UiRecord<LegacyLayout> *selected=nullptr;for(const auto &record:records)if(std::to_string(uiInteger64(record,0x90))==id){selected=&record;break;}
         if(!selected){bridgeResult="{\"error\":\"native_message_not_found\"}";return bridgeResult.c_str();}
         uint32_t type;std::memcpy(&type,selected->bytes+8,4);if(type!=34){bridgeResult="{\"error\":\"invalid_media_type\"}";return bridgeResult.c_str();}
         const auto job=std::make_shared<VoiceJob>();
@@ -261,10 +275,9 @@ extern "C" const char *bridge_extract_image_text(void *accountGetter,void *manag
     return bridgeResult.c_str();
 }
 struct MessageFunctions {void *initial;void *convert;void *destroy;NameFunctions names;void *voicePath;void *voiceData;};
-static uint64_t uiInteger64(const UiRecord &record,size_t offset){uint64_t value;std::memcpy(&value,record.bytes+offset,8);return value;}
-static const std::string &uiField(const UiRecord &record,size_t offset){return *reinterpret_cast<const std::string *>(record.bytes+offset);}
-extern "C" const char *bridge_read_messages(void *accountGetter,void *manager,void *servicesGetter,
+template<class Layout> static const char *readMessages(void *accountGetter,void *manager,void *servicesGetter,
         void *messageServiceGetter,void *messageFunctions,const char *chatId,uint32_t limit,const char *mediaMessageId) {
+    static_assert(sizeof(RawRecord<Layout>)==Layout::rawSize && sizeof(UiRecord<Layout>)==Layout::uiSize);
     try {
         bridgeStage=1;const auto account=reinterpret_cast<SharedGetter>(accountGetter)(manager);
         if(!account) {bridgeResult="{\"error\":\"native_account_not_ready\"}";return bridgeResult.c_str();}
@@ -284,15 +297,15 @@ extern "C" const char *bridge_read_messages(void *accountGetter,void *manager,vo
             if(entry==nameCache.end()) entry=nameCache.emplace(sender,displayName(contacts,api.names,sender)).first;
             return entry->second;
         };
-        bridgeStage=4;const auto rawRecords=reinterpret_cast<MessageGetter>(api.initial)(service.get(),id,limit,options);
-        using Convert=UiRecords (*)(const std::string &,const Records &);
+        bridgeStage=4;const auto rawRecords=reinterpret_cast<MessageGetter<Layout>>(api.initial)(service.get(),id,limit,options);
+        using Convert=UiRecords<Layout> (*)(const std::string &,const Records<Layout> &);
         uiDestroy=api.destroy;
         bridgeStage=5;const auto records=reinterpret_cast<Convert>(api.convert)(id,rawRecords);
         if(records.size()>limit) throw std::runtime_error("native_result_too_large");
         std::string json="{\"source\":\"native\",\"chatId\":";quote(json,id,1024);
         json+=",\"total\":"+std::to_string(records.size())+",\"limit\":"+std::to_string(limit)+",\"items\":[";
-        std::unordered_map<uint64_t,const RawRecord *> rawById;
-        for(const auto &raw:rawRecords){uint64_t key;std::memcpy(&key,raw.bytes+0xf8,8);rawById.emplace(key,&raw);}
+        std::unordered_map<uint64_t,const RawRecord<Layout> *> rawById;
+        for(const auto &raw:rawRecords){uint64_t key;std::memcpy(&key,raw.bytes+Layout::id,8);rawById.emplace(key,&raw);}
         bool first=true;
         bridgeStage=7;for(const auto &record:records) {
             if(!first)json+=',';first=false;
@@ -308,7 +321,7 @@ extern "C" const char *bridge_read_messages(void *accountGetter,void *manager,vo
             json+=",\"timestamp\":"+std::to_string(timestamp);
             const auto raw=rawById.find(uiInteger64(record,0x90));
             const auto &displayContent=uiField(record,0xb8);
-            const auto &originalContent=raw!=rawById.end()?*reinterpret_cast<const std::string *>(raw->second->bytes+0x130):displayContent;
+            const auto &originalContent=raw!=rawById.end()?*reinterpret_cast<const std::string *>(raw->second->bytes+Layout::content):displayContent;
             json+=",\"content\":";quote(json,displayContent.empty()?originalContent:displayContent,1048576);
             if(type==3||type==34||type==43||type==47||type==49||type==62){
                 json+=",\"nativeMediaFields\": {";bool firstField=true;
@@ -332,10 +345,9 @@ extern "C" const char *bridge_read_messages(void *accountGetter,void *manager,vo
                         }
                     }
                     if(!available&&api.voicePath){
-                        // REA/ARM64: hidden x8 path result, x0 MsgId (raw+0xf8),
-                        // x1 RawMsgInfo, w2 format (4=SILK).
+                        // ARM64: hidden x8 path result, x0 MsgId, x1 RawMsgInfo, w2 format (4=SILK).
                         using PathGetter=std::filesystem::path (*)(const void *,const void *,uint32_t);
-                        const auto path=reinterpret_cast<PathGetter>(api.voicePath)(raw->second->bytes+0xf8,raw->second->bytes,4);
+                        const auto path=reinterpret_cast<PathGetter>(api.voicePath)(raw->second->bytes+Layout::id,raw->second->bytes,4);
                         std::error_code error;if(path.is_absolute()&&std::filesystem::is_regular_file(path,error)){
                             std::lock_guard<std::mutex> guard(mediaPathMutex);if(nativeMediaPaths.size()>1000)nativeMediaPaths.clear();nativeMediaPaths[key]=path;available=true;
                         }
@@ -353,6 +365,13 @@ extern "C" const char *bridge_read_messages(void *accountGetter,void *manager,vo
         bridgeStage=8;json+="]}";bridgeResult=std::move(json);
     } catch(...) {bridgeResult="{\"error\":\"native_message_layout_unverified\"}";}
     return bridgeResult.c_str();
+}
+
+extern "C" const char *bridge_read_messages(void *a,void *b,void *c,void *d,void *e,const char *chat,uint32_t limit,const char *mediaId) {
+    return readMessages<LegacyLayout>(a,b,c,d,e,chat,limit,mediaId);
+}
+extern "C" const char *bridge_read_messages_421(void *a,void *b,void *c,void *d,void *e,const char *chat,uint32_t limit,const char *mediaId) {
+    return readMessages<Layout421>(a,b,c,d,e,chat,limit,mediaId);
 }
 
 extern "C" bool bridge_has_task_context(void *descriptor) {
@@ -390,7 +409,7 @@ static const char *bridge_text_v2(void *accountGetter,void *manager,void *servic
         const auto service=services?reinterpret_cast<SharedGetter>(messageServiceGetter)(services.get()):nullptr;
         if(!service)throw std::runtime_error("native_message_service_not_ready");
         const auto uuid=reinterpret_cast<std::string (*)()>(api.uuid)();
-        // Native UiSendInfo factory owns the embedded 0x350-byte UiRecord.
+        // Native UiSendInfo factory owns the embedded UiRecord.
         // The send processor requires this type; RawSendInfo fails its cast.
         const auto owned=reinterpret_cast<std::shared_ptr<void> (*)()>(api.construct)();
         if(!owned)throw std::runtime_error("native_send_info_empty");

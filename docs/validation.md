@@ -1,4 +1,14 @@
-# FastAPI/backend refactor validation
+# Validation
+
+## macOS 4.2.1 (270692)
+
+On December 18, 2026, the Tencent-signed website download (bundle 4.2.1.100) matched all 19 profile signatures and the enumeration scan pattern. The Mac App Store build 270627 has a different payload and is not covered by this profile.
+
+An isolated Apple Silicon session reached `native_ready` after manual login. The live smoke check recorded 414 chats, 22 File Transfer messages, string IDs, successful cached image, voice and file reads, and a passing text preparation dry run. History limits of 1, 5 and 100 were checked. A user-sent 28-byte test attachment matched the original byte for byte. The CLI did not send messages. Sending, dictation, OCR, transcription, Moments and Channels are disabled on this build.
+
+Fresh setup from the built wheel passed `doctor`. An isolated upgrade from 4.2.0 build 270390 reached `native_ready` on 270692, preserving the previous app and runtime pointer for rollback. The test service and GUI shut down cleanly.
+
+## FastAPI/backend refactor validation
 
 Performed on Apple Silicon macOS, October 15, 2026. Python 3.11 development environment; the built wheel was also installed with `uvx` outside the checkout.
 

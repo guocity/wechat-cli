@@ -1,6 +1,6 @@
 # Qualifying macOS WeChat releases
 
-Check [Tencent's macOS release history](https://weixin.qq.com/updates?platform=mac) for the next release and download its official DMG. Keep the installer used for qualification outside the repo. The same public version and download URL can serve different builds. Record the public version, bundle version, build and full `wechat.dylib` SHA-256 from the installer.
+Check [Tencent's macOS release history](https://weixin.qq.com/updates?platform=mac&version=4.2.1) for the next release and download its official DMG. Keep the installer used for qualification outside the repo. The same public version and download URL can serve different builds. Record the public version, bundle version, build and full `wechat.dylib` SHA-256 from the installer.
 
 ## Inspect the release
 
@@ -13,7 +13,7 @@ uv run python tools/macos_release.py --dmg /path/to/WeChat.dmg
 
 Use `--url "$installer_url"` to check a Tencent download directly or `--app /path/to/WeChat.app` to inspect a signed vendor app. The tool verifies Tencent's signature, checks for an arm64 slice and reports whether the payload already has a shipped profile. Add `--baseline /path/to/previous/WeChat.app` to produce relocation candidates using the previous app's shipped profile. The JSON includes matched functions, the length of each match, and unresolved functions. Keep this output outside the repo.
 
-Create `src/wechat_cli/compatibility/macos-arm64/<version>-<build>.json` with the reported identity. Review every candidate you use against its call sites, argument and object layouts, and the expected execution context. Review data offsets, masked scan patterns, and exact-build guards in the macOS backend and agents. Set `"readOnly": true` while qualifying the core reads. Review individual capability guards for features that need separate validation.
+Create `src/wechat_cli/compatibility/macos-arm64/<version>-<build>.json` with the reported identity. Review every candidate you use against its call sites, argument and object layouts, and the expected execution context. Review data offsets, masked scan patterns, and exact-build guards in the macOS backend and agents. Check `enumeration.managerCallOffset` (legacy default `0x68`) and `recordLayout` independently. Build 270692 uses `0x6c` and the `4.2.1` reader; older profiles omit both fields. Never reuse a reader with different raw, UI or session record strides. [Rebuild the native assets](native-build.md) when changing the reader. Set `"readOnly": true` while qualifying the core reads. Review individual capability guards for features that need separate validation.
 
 ```sh
 profile='src/wechat_cli/compatibility/macos-arm64/<version>-<build>.json'

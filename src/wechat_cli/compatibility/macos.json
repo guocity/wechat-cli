@@ -1,5 +1,5 @@
 {
-  "profile": "macos-arm64/4.2.0-270390.json",
-  "installerUrl": "https://dldir1v6.qq.com/weixin/Universal/Mac/WeChatMac_4.2.0.dmg",
-  "releaseNotesUrl": "https://weixin.qq.com/updates?platform=mac&version=4.2.0"
+  "profile": "macos-arm64/4.2.1-270692.json",
+  "installerUrl": "https://dldir1v6.qq.com/weixin/Universal/Mac/WeChatMac_4.2.1.dmg",
+  "releaseNotesUrl": "https://weixin.qq.com/updates?platform=mac&version=4.2.1"
 }

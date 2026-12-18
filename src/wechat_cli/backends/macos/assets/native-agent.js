@@ -9,7 +9,7 @@ let liveEnumerationAddress = null;
 let liveManagerSlot = null;
 
 function managerSlotForEnumeration(enumeration) {
-  const callsite = enumeration.add(0x68);
+  const callsite = enumeration.add(nativeProfile.enumeration.managerCallOffset ?? 0x68);
   if (!readable(callsite, 4)) return null;
   const call = callsite.readU32();
   if ((call & 0xfc000000) >>> 0 !== 0x94000000) return null;
@@ -74,6 +74,8 @@ function supportFunctions() {
   const module=Module.load(globalThis.WECHAT_NATIVE_SUPPORT);
   const exports=new Map(module.enumerateExports().map(entry=>[entry.name,entry.address]));
   const ownExport=name=>{const address=exports.get(name);if(!address)throw Error('native_support_export_missing');return address;};
+  const layout421 = nativeProfile.recordLayout === '4.2.1';
+  if (nativeProfile.recordLayout !== undefined && !layout421) throw Error('native_layout_unsupported');
   nativeSupport={
     selfId:new NativeFunction(ownExport('bridge_self_id'),'pointer',['pointer','pointer'],{exceptions:'steal'}),
     importControl:new NativeFunction(ownExport('bridge_import_control'),'pointer',['pointer','pointer','pointer','pointer','uint'],{exceptions:'steal'}),
@@ -87,10 +89,10 @@ function supportFunctions() {
     send:new NativeFunction(ownExport('bridge_send_text_v2'),'pointer',['pointer','pointer','pointer','pointer','pointer','pointer','pointer'],{exceptions:'steal'}),
     stage:new NativeFunction(ownExport('bridge_last_stage'),'uint',[]),
     hasTask:new NativeFunction(ownExport('bridge_has_task_context'),'bool',['pointer']),
-    chats:new NativeFunction(ownExport('bridge_read_chats_v2'),'pointer',['pointer','pointer','pointer','pointer','pointer'],{exceptions:'steal'}),
+    chats:new NativeFunction(ownExport(layout421 ? 'bridge_read_chats_421' : 'bridge_read_chats_v2'),'pointer',['pointer','pointer','pointer','pointer','pointer'],{exceptions:'steal'}),
     cachedAttachment:new NativeFunction(ownExport('bridge_cached_attachment'),'pointer',['pointer','uint64','pointer'],{exceptions:'steal'}),
     cachedMedia:new NativeFunction(ownExport('bridge_cached_media'),'pointer',['pointer'],{exceptions:'steal'}),
-    messages:new NativeFunction(ownExport('bridge_read_messages'),'pointer',['pointer','pointer','pointer','pointer','pointer','pointer','uint','pointer'],{exceptions:'steal'})};
+    messages:new NativeFunction(ownExport(layout421 ? 'bridge_read_messages_421' : 'bridge_read_messages'),'pointer',['pointer','pointer','pointer','pointer','pointer','pointer','uint','pointer'],{exceptions:'steal'})};
   return nativeSupport;
 }
 function nativeEntry(name) {
@@ -204,7 +206,9 @@ function nativeSendText(chatId,text,prepare=false) {
   refreshConversations();
   if(!nativeState.chats.some(chat=>chat.id===chatId))throw Error('native_chat_not_found');
   const context=accountContext(),functions=Memory.alloc(4*Process.pointerSize);
-  ['makeNativeUuid','makeUiSendInfo','sendGroupMessages','sendResultDestructor'].forEach((name,i)=>functions.add(i*Process.pointerSize).writePointer(nativeEntry(name)));
+  const entries=['makeNativeUuid','makeUiSendInfo'];
+  if (!prepare) entries.push('sendGroupMessages','sendResultDestructor');
+  entries.forEach((name,i)=>functions.add(i*Process.pointerSize).writePointer(nativeEntry(name)));
   const chat=Memory.allocUtf8String(chatId),content=Memory.allocUtf8String(text),services=nativeEntry('accountServices'),service=nativeEntry('messageService');
   // Native UiSendInfo was verified with a server-acknowledged File Transfer test.
   return inNativeTask(()=>decodeResult((prepare?supportFunctions().prepareText:supportFunctions().send)(context.getter,context.manager,services,service,functions,chat,content)));

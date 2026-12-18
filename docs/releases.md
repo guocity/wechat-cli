@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- On Apple Silicon, setup and managed upgrades now select Tencent's WeChat 4.2.1 build 270692. The new read-only profile supports conversations, message history, cached images, voice and files, and text preparation without sending. Sign in manually. Dictation is not enabled on this build; pin build 270390 if you need it. Earlier profiles and the Windows default are unchanged.
+
 ## 0.2.6
 
 - Support WeChat 4.2.0 on Windows x64, including verified automatic setup and native chat and media operations.
