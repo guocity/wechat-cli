@@ -58,6 +58,25 @@ def test_channels_management_requires_supported_backend(api):
     assert native.calls == []
 
 
+def test_read_only_post_explains_missing_browser_support_before_dispatch(api):
+    from wechat_cli.backends.macos.backend import MacOSBackend
+
+    server, client, native = api
+    backend = MacOSBackend(server.directory)
+    backend.observed["readOnly"] = True
+    native.capabilities = backend.capabilities
+    with pytest.raises(AppError, match="Channels browser helper") as error:
+        client.compose_channel({"videoPath": "/tmp/video.mp4"}, idempotency_key="read-only-post", post=True)
+    assert error.value.code == "native_feature_unavailable"
+    assert not native.calls
+
+
+def test_long_short_title_fails_before_startup(capsys, monkeypatch):
+    monkeypatch.setattr("wechat_cli.cli.ensure_server", lambda *a: pytest.fail("Unexpected startup"))
+    assert main(["channels", "upload", "video.mp4", "--title", "x" * 17, "--post"]) == 1
+    assert "--description" in json.loads(capsys.readouterr().err)["message"]
+
+
 def test_channels_delete_requires_key_and_replays_once(api):
     _, client, native = api
     calls = management(native)
@@ -145,12 +164,13 @@ def test_channels_cli_common_options_at_each_level(argv):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Channels upload uses a POSIX local video path")
 @pytest.mark.parametrize("post", [False, True])
-def test_channels_upload_cli_forwards_original_declaration(api, capsys, tmp_path, post):
+@pytest.mark.parametrize("flags,original", [([], True), (["--no-declare-original"], False)])
+def test_channels_upload_cli_forwards_original_declaration(api, capsys, tmp_path, post, flags, original):
     server, _, native = api
     native.capabilities = lambda: {"channelsPosting": "experimental"}
     calls = []
     native.compose_channel = lambda payload, **options: (
-        calls.append((payload, options)) or {"status": "ready", "settings": {"declareOriginal": True}}
+        calls.append((payload, options)) or {"status": "ready", "settings": payload["options"]}
     )
     path = tmp_path / "paris.mp4"
     argv = [
@@ -161,7 +181,7 @@ def test_channels_upload_cli_forwards_original_declaration(api, capsys, tmp_path
         "Paris",
         "--description",
         "Paris",
-        "--declare-original",
+        *flags,
         "--key",
         "original-upload-001",
         "--data-dir",
@@ -173,11 +193,12 @@ def test_channels_upload_cli_forwards_original_declaration(api, capsys, tmp_path
         argv.append("--post")
     assert main(argv) == 0
     output = capsys.readouterr()
-    assert json.loads(output.out)["settings"]["declareOriginal"] is True
+    assert json.loads(output.out)["settings"]["declareOriginal"] is original
     assert "original-upload-001" in output.err
     assert len(calls) == 1
     assert calls[0][0]["videoPath"] == str(path.resolve())
-    assert calls[0][0]["options"]["declareOriginal"] is True
+    assert calls[0][0]["options"]["declareOriginal"] is original
+    assert calls[0][0]["options"]["acceptOriginalityTerms"] is None
     assert calls[0][1].get("post", False) is post
     assert main(argv) == 0
     capsys.readouterr()
@@ -192,6 +213,39 @@ def test_originality_terms_need_an_explicit_original_declaration():
     with pytest.raises(ValidationError):
         ChannelOptions(acceptOriginalityTerms=True)
     assert ChannelOptions(declareOriginal=True, acceptOriginalityTerms=True).acceptOriginalityTerms is True
+
+
+def test_window_upload_cli_uses_local_adapter_not_native_post(api, tmp_path, monkeypatch, capsys):
+    server, _, native = api
+    calls = []
+    monkeypatch.setattr("wechat_cli.cli.sys.platform", "darwin")
+    monkeypatch.setattr(
+        "wechat_cli.backends.macos.channels_window.upload_in_window",
+        lambda directory, client, payload, **kwargs: calls.append((payload, kwargs)) or {"status": "ready"},
+    )
+    args = [
+        "channels",
+        "upload",
+        str(tmp_path / "video.mp4"),
+        "--use-open-composer",
+        "--title",
+        "Demo",
+        "--description",
+        "Example",
+        "--key",
+        "window-cli-001",
+        "--data-dir",
+        str(server.directory),
+        "--port",
+        str(server.server_address[1]),
+    ]
+    assert main([*args, "--no-declare-original", "--accept-originality-terms"]) == 1
+    assert not calls
+    capsys.readouterr()
+    assert main(args) == 0
+    assert calls[0][0]["options"] == {"declareOriginal": True, "acceptOriginalityTerms": None}
+    assert calls[0][1] == {"key": "window-cli-001", "post": False}
+    assert not native.calls
 
 
 def test_upload_cli_exposes_explicit_originality_terms_flag():

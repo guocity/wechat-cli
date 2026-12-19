@@ -1,5 +1,24 @@
 # Channels video publishing API (experimental, macOS)
 
+## macOS 4.2.1: use an open composer from the CLI
+
+The 4.2.1 bridge (build 270692) has no compatible page helper. `channelsPosting: false` refers to the native HTTP API. For a local MP4, the CLI has a separate, experimental `--use-open-composer` mode. It uses JavaScript for Automation, macOS Accessibility and on-device Vision text recognition, not an external browser or a second login.
+
+1. Sign in to the managed WeChat. Allow Accessibility and Screen Recording for the app launching the CLI. Open one empty **视频号助手 → 发表动态** window in WeChat. Use the Chinese interface at normal scale, with the upload tile, empty fields and bottom buttons visible.
+2. Choose a local MP4 (up to 256 MiB), a short title (up to 16 characters, no period) and a short, single-line description. Keep the file unchanged. The CLI hides the location, requests **声明原创** by default, and uses the system file picker. Use `--no-declare-original` for non-original content. It does not accept agreements by default.
+3. Leave the window untouched while the command runs. Each capture stays in memory. The CLI briefly uses the clipboard to paste text, then restores it if unchanged.
+
+```sh
+wechat-cli channels upload ~/Movies/example.mp4 --use-open-composer \
+  --title 'Example' --description 'My example video' --key example-draft-001
+```
+
+This prepares an upload without clicking Publish. To submit a **new** upload, include `--post` in the initial command with a unique key. Only if you have read and accepted both originality documents for that upload, add `--accept-originality-terms`. The command stops for unverified fields, dialogs, an unexpected layout, a lost window, or an unsupported picker. Long or wrapped text and OCR mismatches can prevent completion.
+
+`action_required`, `processing` and `ready` leave the current upload for review in WeChat. Finish there rather than uploading again. `submission_requested` means one click, not server confirmation. The local ledger deduplicates requests by key for 24 hours within the data directory, including across account switches; retry only with the same file, options and key. This mode does not create an API session or enable management commands. See [the 4.2.1 investigation](channels-publishing-native-open.md#wechat-421-build-270692).
+
+## macOS 4.1.15: embedded document API
+
 The API drives the signed-in **embedded WeChat browser**. It does not need Chrome,
 Playwright, another login, a proxy, or extracted session cookies. WeChat's page
 handles upload authentication, video processing, and submission. This is a local
@@ -8,8 +27,9 @@ REST wrapper around the page, not an independent Tencent publishing protocol.
 Use the explicitly prepared Channels research app described in
 [Channels playback](channels-playback.md). This feature reuses its existing signed
 helper and authenticated loopback Gadget; it does not change signatures or enable
-browser debugging. Stock/ordinary prepared apps return
-`channels_native_runtime_required`. Windows does not advertise this capability.
+browser debugging. A missing helper on an otherwise supported profile returns
+`channels_native_runtime_required`. Read-only profiles return `native_feature_unavailable`
+before the publisher runs. Windows does not advertise this capability.
 
 Compose/post automatically request the embedded publishing page through WeChat's
 native Channels opener on the verified 4.1.15 research runtime. You do not need to
@@ -192,7 +212,7 @@ After explicitly consenting to those terms, supply `acceptOriginalityTerms: true
 alongside `declareOriginal: true`. The script confirms only that exact originality
 dialog; it does not accept unrelated terms or join monetization programs.
 
-The CLI exposes the same explicit controls:
+`channels upload` requests `declareOriginal: true` by default. Pass `--no-declare-original` to opt out. Direct API callers must still request the declaration explicitly. For an original video after accepting both documents:
 
 ```sh
 uvx --from /absolute/path/to/wechat-cli --with-editable /absolute/path/to/wechat-cli wechat-cli channels upload ~/Downloads/paris.mp4 --title Paris --description Paris --declare-original --accept-originality-terms --post --key paris-original-001

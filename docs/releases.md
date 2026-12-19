@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- On Apple Silicon, setup and managed upgrades now select Tencent's WeChat 4.2.1 build 270692. The new read-only profile supports conversations, message history, cached images, voice and files, and text preparation without sending. Sign in manually. Dictation is not enabled on this build; pin build 270390 if you need it. Earlier profiles and the Windows default are unchanged.
+- On Apple Silicon, setup and managed upgrades now select Tencent's WeChat 4.2.1 build 270692. The read-only profile supports conversations, message history, cached images, voice and files, text preparation without sending, Channels covers and cached or directly playable MP4s. Remembered-account login can use WeChat’s visible login control with Accessibility permission. The 4.1.15 Channels publishing helper is not compatible. Dictation is not enabled on this build; pin build 270390 if you need it.
+- `channels upload --use-open-composer` can operate an already-open Chinese Channels composer on macOS 4.2.1 using local Accessibility and window recognition. CLI uploads now request 声明原创 by default; `--no-declare-original` opts out. Accepting originality terms still requires explicit consent.
+- Windows x64 now targets 4.2.1.57 with updated installer fingerprints and native layouts. Windows testing is pending.
 
 ## 0.2.6
 

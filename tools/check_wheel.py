@@ -25,6 +25,8 @@ REQUIRED = {
     "wechat_cli/backends/windows/worker.py",
     "wechat_cli/cli.py",
     "wechat_cli/backends/macos/assets/gui-lifecycle.js",
+    "wechat_cli/backends/macos/channels_window.py",
+    "wechat_cli/backends/macos/assets/channels-window.js",
     "wechat_cli/core/contracts.py",
     "wechat_cli/runtime/transport.py",
     "wechat_cli/api/app.py",

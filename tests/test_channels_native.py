@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import threading
 import time
 from types import SimpleNamespace
 
@@ -130,11 +129,9 @@ def test_media_endpoint_uses_native_worker_without_ui_or_unauthenticated_downloa
     from wechat_cli.backends.macos import setup
     from wechat_cli.core import media
 
-    backend = MacOSBackend.__new__(MacOSBackend)
-    backend.directory = tmp_path
-    backend.channels_lock = threading.Lock()
+    backend = MacOSBackend(tmp_path)
     backend.self_id = lambda: "account"
-    # No controls member exists: any native viewer/UI fallback must fail this test.
+    monkeypatch.setattr(backend.controls, "open_channels", lambda *a: pytest.fail("Unexpected viewer"))
     monkeypatch.setattr(setup, "load_runtime", lambda directory: {"app": "/approved/app"})
     monkeypatch.setattr(media, "read_channels", lambda *a: pytest.fail("Unexpected unauthenticated download"))
     calls = []
@@ -148,6 +145,30 @@ def test_media_endpoint_uses_native_worker_without_ui_or_unauthenticated_downloa
     assert backend.channels_video(card()) == (mp4(), "video/mp4", "source.mp4")
     assert backend.channels_video(card())[0] == mp4()
     assert calls == ["42"]
+
+
+def test_read_only_card_uses_direct_mp4_and_account_scoped_cache(tmp_path, monkeypatch):
+    from wechat_cli.core import media
+
+    backend = MacOSBackend(tmp_path)
+    backend.observed["readOnly"] = True
+    account = "first"
+    backend._request = lambda method: {"channelsCacheScope": {"id": account}}[method]
+    monkeypatch.setattr(native, "download", lambda *args: pytest.fail("Unsupported renderer"))
+    message = card()
+    message["content"] = message["content"].replace(
+        "</finderFeed>",
+        "<mediaList><media><mediaType>4</mediaType><url>https://finder.video.qq.com/card</url>"
+        "</media></mediaList></finderFeed>",
+    )
+    monkeypatch.setattr(media, "download_media", lambda *a, **kw: (mp4(), "card.mp4"))
+    assert backend.channels_video(message) == (mp4(), "video/mp4", "card.mp4")
+    monkeypatch.setattr(media, "download_media", lambda *a, **kw: (b"incomplete", None))
+    assert backend.channels_video(message)[0] == mp4()
+    account = "second"
+    with pytest.raises(AppError, match="incomplete"):
+        backend.channels_video(message)
+    assert len(list((tmp_path / "channels-cache").glob("*.mp4"))) == 1
 
 
 def test_shipped_worker_protocol_restores_callbacks_and_rejects_other_objects():

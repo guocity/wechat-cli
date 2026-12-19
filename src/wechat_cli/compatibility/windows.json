@@ -1,7 +1,7 @@
 {
-  "profile": "windows-x64/4.2.0.52.json",
-  "installerUrl": "https://dldir1v6.qq.com/weixin/Universal/Windows/WeChatWin_4.2.0.exe",
-  "releaseNotesUrl": "https://weixin.qq.com/updates?platform=windows&version=4.2.0",
-  "installerSha256": "67a53601ae597f0dff821155706e31dbfef36ee972caadb868097eb4d972c11a",
-  "archiveSha256": "3d1d8e9ba938ac79bfc321f4349b4b257b3bc53fdb387d77dd33f0ea95259443"
+  "profile": "windows-x64/4.2.1.57.json",
+  "installerUrl": "https://dldir1v6.qq.com/weixin/Universal/Windows/WeChatWin_4.2.1.exe",
+  "releaseNotesUrl": "https://weixin.qq.com/updates?platform=windows&version=4.2.1",
+  "installerSha256": "ac3d723a8ca002cc042673b77981a3a3a5b902abcad202073a7060248529e158",
+  "archiveSha256": "5f77b2736ad3d11e83521fffe60650540ee34c9eba28e453f3a6ab0d17a9219b"
 }

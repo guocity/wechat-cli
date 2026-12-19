@@ -33,6 +33,44 @@ def test_invalid_video(encoded):
         publisher.decode_video(encoded)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Window upload uses a POSIX local file mapping")
+def test_open_composer_replays_once_and_detects_changed_file(tmp_path, monkeypatch):
+    from wechat_cli.backends.macos import channels_window as window
+
+    path = tmp_path / "demo.mp4"
+    path.write_bytes(mp4())
+    data = {
+        "videoPath": str(path),
+        "description": "Sample Video",
+        "title": "Demo",
+        "options": {"declareOriginal": True},
+    }
+    status = {"accountAvailable": True, "state": "native_ready", "payloadSha256": "verified"}
+    client = SimpleNamespace(request=lambda _: status)
+    monkeypatch.setattr(window, "load_runtime", lambda _: {"app": "/fake/WeChat.app"})
+    monkeypatch.setattr(window, "check_payload", lambda _: {"build": "270692", "payloadSha256": "verified"})
+    monkeypatch.setattr(window, "check_instance", lambda _: 42)
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(json.loads(kwargs["input"]))
+        return SimpleNamespace(stdout=json.dumps({"status": "submission_requested"}))
+
+    monkeypatch.setattr(window.subprocess, "run", fake_run)
+
+    def submit():
+        return window.upload_in_window(tmp_path, client, data, key="window-test-001", post=True)
+
+    first = submit()
+    assert first["acknowledgedByServer"] is False and submit() == first
+    path.write_bytes(mp4().replace(b"test", b"diff"))
+    with pytest.raises(AppError) as error:
+        submit()
+    assert error.value.code == "idempotency_conflict"
+    assert len(calls) == 1 and calls[0]["post"] is True
+    assert calls[0]["options"] == {"declareOriginal": True}
+
+
 def test_strict_inputs():
     for extra in [{"path": "/etc/passwd"}, {"title": "x" * 17}, {"description": "\0"}, {"waitSeconds": 121}]:
         with pytest.raises(ValidationError):

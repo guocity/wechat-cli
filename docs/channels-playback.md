@@ -1,10 +1,12 @@
 # Channels playback and MP4 download on macOS
 
+On the standard macOS 4.2.1 bridge, covers work and full downloads first check the private account/message cache, then the card’s own approved CDN URL. Only complete MP4s are accepted. A rejected URL or encrypted response cannot be resolved by this build. A successful cover download does not establish MP4 availability. The native resolver described below requires the 4.1.15 research runtime.
+
 The web viewer displays covers automatically and supports **Play video** and
 **Download MP4** for Channels cards shared in chat. Plain `uvx wechat-cli` uses
 the configured app and existing local API; no proxy or separate backend is used.
 
-## Use
+## Use with the 4.1.15 research runtime
 
 1. Open the conversation in the local viewer. Click **Play video** or
    **Download MP4**. The existing background Finder worker resolves that exact

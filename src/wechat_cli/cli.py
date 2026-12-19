@@ -78,7 +78,7 @@ def parser():
     messages = add("messages", "Read recent messages, newest first")
     messages.add_argument("chat_id")
     messages.add_argument("--limit", type=int, choices=range(1, 101), default=50, metavar="1..100")
-    channels = add("channels", "List, inspect, or delete your Channels videos (macOS)")
+    channels = add("channels", "Upload, list, inspect, or delete your Channels videos (macOS)")
     channel_commands = channels.add_subparsers(dest="channel_command", required=True)
     videos = channel_commands.add_parser("videos", help="List your Channels videos", parents=[common])
     videos.add_argument("--limit", type=int, choices=range(1, 101), default=20, metavar="1..100")
@@ -91,19 +91,24 @@ def parser():
     delete.add_argument("--key", help="Reuse this idempotency key for retries (retained for 24 hours)")
     upload = channel_commands.add_parser("upload", help="Upload a Channels video", parents=[common])
     upload.add_argument("video", type=Path)
-    upload.add_argument("--title", default="")
+    upload.add_argument("--title", default="", help="Short title (up to 16 characters)")
     upload.add_argument("--description", default="")
     upload.add_argument(
         "--declare-original",
-        action="store_true",
-        default=None,
-        help="Request 声明原创 for your original video",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Request 声明原创 by default; use --no-declare-original for non-original videos",
     )
     upload.add_argument(
         "--accept-originality-terms",
         action="store_true",
         default=None,
-        help="Explicitly accept 《原创声明须知》 and 《使用条款》; requires --declare-original",
+        help="Explicitly accept 《原创声明须知》 and 《使用条款》 for this upload only",
+    )
+    upload.add_argument(
+        "--use-open-composer",
+        action="store_true",
+        help="Use local window recognition in the already-open WeChat 4.2.1 macOS composer; hide location",
     )
     upload.add_argument("--post", action="store_true", help="Publish once upload and settings are ready")
     upload.add_argument("--wait-seconds", type=int, choices=range(0, 121), default=120, metavar="0..120")
@@ -209,6 +214,16 @@ def run(args):
                 return result
             time.sleep(0.05)
         raise AppError("server_stop_timeout", "Service shutdown is still in progress", 504)
+    if command == "channels" and args.channel_command == "upload":
+        if len(args.title) > 16:
+            raise AppError(
+                "invalid_input",
+                "Channels short titles allow up to 16 characters; use --description for longer text.",
+            )
+        if not args.declare_original and args.accept_originality_terms:
+            raise AppError("invalid_input", "Cannot accept originality terms with --no-declare-original")
+        if args.use_open_composer and sys.platform != "darwin":
+            raise AppError("unsupported_platform", "The open composer requires macOS WeChat 4.2.1", 424)
     ensure_server(directory, port)
     if command in {"start", "web"}:
         url = f"http://127.0.0.1:{port}/"
@@ -260,12 +275,15 @@ def run(args):
             "title": args.title,
             "description": args.description,
             "waitSeconds": args.wait_seconds,
-        }
-        if args.declare_original is not None or args.accept_originality_terms is not None:
-            payload["options"] = {
+            "options": {
                 "declareOriginal": args.declare_original,
                 "acceptOriginalityTerms": args.accept_originality_terms,
-            }
+            },
+        }
+        if args.use_open_composer:
+            from wechat_cli.backends.macos.channels_window import upload_in_window
+
+            return upload_in_window(directory, client, payload, key=key, post=args.post)
         return client.compose_channel(payload, idempotency_key=key, post=args.post)
     if command == "moment":
         files = args.image or [args.video]

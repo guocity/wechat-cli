@@ -23,6 +23,7 @@ profile = check_payload(app)
 read_only_methods = {
     "status",
     "loginSaved",
+    "channelsCacheScope",
     "listChats",
     "listMessages",
     "rawMessages",
@@ -146,7 +147,7 @@ try:
                 )
             elif request["method"] == "sendText":
                 result = script.exports_sync.send_text(request["params"]["chatId"], request["params"]["text"])
-            elif request["method"] == "selfId":
+            elif request["method"] in {"selfId", "channelsCacheScope"}:
                 result = script.exports_sync.self_id()
             elif request["method"] == "importControl":
                 result = script.exports_sync.import_control(request["params"]["action"])

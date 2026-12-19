@@ -8,6 +8,7 @@ import threading
 import time
 from pathlib import Path
 
+from wechat_cli.core.errors import AppError
 from wechat_cli.core.models import receipt, resolve_chat, resolve_message
 from wechat_cli.host import lock_file
 from wechat_cli.runtime.transport import WorkerTransport
@@ -51,8 +52,6 @@ class MacOSBackend:
         )
         self.transport.connect()
         if not check_instance(self.executable, self.transport.pid):
-            from wechat_cli.core.errors import AppError
-
             raise AppError("wechat_closed", "WeChat closed during startup", 503)
         self.auto_login()
 
@@ -71,8 +70,19 @@ class MacOSBackend:
             if status.get("accountAvailable"):
                 return
         result = self._request("loginSaved")
-        if not result.get("supported") or result.get("savedAccountAvailable") is False:
+        if result.get("savedAccountAvailable") is False or result.get("failure"):
             return
+        if not result.get("supported"):
+            if status.get("state") != "native_ready" or status.get("build") != "270692":
+                return
+            try:
+                # Only press the remembered-account control, never QR or phone confirmation.
+                if not self.controls.invoke("login.saved").get("loginStarted"):
+                    return
+            except AppError as error:
+                if error.code not in {"native_accessibility_required", "native_app_not_frontmost"}:
+                    raise
+                return
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             status = self.status()
@@ -153,7 +163,6 @@ class MacOSBackend:
 
     def channels_video(self, message):
         from wechat_cli.core.config import private_directory, save_json
-        from wechat_cli.core.errors import AppError
         from wechat_cli.core.media import channels_filename, complete_mp4, read_channels
         from wechat_cli.core.models import channels_descriptor
 
@@ -162,7 +171,9 @@ class MacOSBackend:
 
         descriptor = channels_descriptor(message)
         filename = channels_filename(None, descriptor.get("objectId") or message["id"])
-        identity = self.self_id()
+        # Keep the general selfId RPC used by write operations blocked on read-only profiles.
+        read_only = self.observed.get("readOnly", False)
+        identity = self._request("channelsCacheScope").get("id") if read_only else self.self_id()
         if not identity:
             raise AppError("native_account_not_ready", "No active WeChat account", 409)
         digest = hashlib.sha256(
@@ -181,7 +192,7 @@ class MacOSBackend:
                     except (OSError, ValueError, KeyError, TypeError):
                         pass
                     return data, "video/mp4", filename
-            if descriptor.get("objectId") and descriptor.get("objectNonceId"):
+            if not read_only and descriptor.get("objectId") and descriptor.get("objectNonceId"):
                 data, name = download(load_runtime(self.directory)["app"], message)
                 mime = "video/mp4"
                 name = channels_filename(name or descriptor.get("fileName"), descriptor["objectId"])
@@ -257,8 +268,6 @@ class MacOSBackend:
         return operate(self, post=True, session_id=session_id)
 
     def moments(self, limit=20):
-        from wechat_cli.core.errors import AppError
-
         if not self.controls.lock.acquire(blocking=False):
             raise AppError("native_control_busy", "Another control action is running", 409)
         try:
@@ -310,6 +319,7 @@ class MacOSBackend:
                 "mediaPreviews",
             }:
                 capabilities[feature] = False
+        capabilities["readOnly"] = bool(self.observed.get("readOnly"))
         capabilities["composerDictation"] = bool(self.observed.get("dictationSupported"))
         return capabilities
 

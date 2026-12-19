@@ -1,5 +1,9 @@
 # Windows native backend validation
 
+## WeChat 4.2.1.57 — pending Windows validation
+
+The managed [4.2.1 installer](https://dldir1v6.qq.com/weixin/Universal/Windows/WeChatWin_4.2.1.exe) contains build 4.2.1.57. The [manifest](../src/wechat_cli/compatibility/windows.json) pins the installer and archive. The [x64 profile](../src/wechat_cli/compatibility/windows-x64/4.2.1.57.json) records the executable, payload and codec fingerprints, updated native entries, send fields and transcription record layout. These were derived from vendor files without running the installer, Windows backend or Windows tests. No Windows functionality is confirmed on this build yet. Start with `setup`, `doctor`, `start`, then the read-only smoke check below before trying sends or transcription.
+
 ## WeChat 4.2.0.52
 
 On November 12, 2026, Windows 11 x64 validation ran in a visible `ai-remote` session. Starting with an empty CLI state directory, `wechat-cli setup` downloaded Tencent's [4.2.0 installer](https://dldir1v6.qq.com/weixin/Universal/Windows/WeChatWin_4.2.0.exe), verified Authenticode and the payload fingerprints, and extracted the portable copy with Windows `tar.exe`. The CLI does not run the installer or require a preinstalled WeChat app. `wechat-cli doctor` verified build **4.2.0.52**, and `wechat-cli start` launched the managed app and local API.

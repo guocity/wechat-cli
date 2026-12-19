@@ -95,15 +95,11 @@ def test_deadline_prevents_unbounded_memory_search():
 
 
 def test_cache_preserves_filename_and_is_scoped_to_account(tmp_path, monkeypatch):
-    import threading
-
     from wechat_cli.backends.macos.backend import MacOSBackend
     from wechat_cli.core import media
     from wechat_cli.core.models import resolve_message
 
-    native = MacOSBackend.__new__(MacOSBackend)
-    native.directory = tmp_path
-    native.channels_lock = threading.Lock()
+    native = MacOSBackend(tmp_path)
     account = ["first-account"]
     native.self_id = lambda: account[0]
     calls = []

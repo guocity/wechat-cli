@@ -8,15 +8,26 @@ function sharedSlot(){const p=Memory.alloc(16);p.writeByteArray(new Uint8Array(1
 function clearShared(p){p.writePointer(ptr(0));p.add(8).writePointer(ptr(0));}
 function nativeVoiceRecord(record){
   if(!record||record.account!==selfId()||typeof record.chatId!=='string'||!/^\d{1,10}$/.test(record.id)||Number(record.id)>0xffffffff||typeof record.content!=='string'||record.content.length>1048576||typeof record.source!=='string'||record.source.length>1048576||!Array.isArray(record.packed)||record.packed.length>1048576||record.packed.some(b=>!Number.isInteger(b)||b<0||b>255)||!/^\d{1,20}$/.test(record.serverId)||!/^\d{1,20}$/.test(record.sortSequence)||!Number.isInteger(record.timestamp)||record.timestamp<0||record.timestamp>0xffffffff)throw Error('invalid_input');
-  const source=Memory.alloc(0x2e8),owned=sharedSlot();source.writeByteArray(new Uint8Array(0x2e8));
+  // 4.2.1 moved the fields after the sender block; older profiles use the original layout.
+  const layout=voiceProfile.messageLayout ?? {
+    size:0x2e8,localId:0x144,serverId:0x148,sortSequence:0x150,type:0x158,timestamp:0x164,
+    identifier:0x170,content:0x180,source:0x1c0,packed:0x1f8,extension:0x288,
+  };
+  const source=Memory.alloc(layout.size),owned=sharedSlot();source.writeByteArray(new Uint8Array(layout.size));
   voiceFunction('messageConstructor','pointer',['pointer'])(source);
   try{
     const from=record.outgoing?record.account:record.chatId,to=record.outgoing?record.chatId:record.account;
-    for(const [offset,text] of [[0x18,from],[0x38,to],[0x58,record.sender||from],[0x180,record.content],[0x1c0,record.source]])assignEmptyString(source.add(offset),text);
-    source.add(0xc).writeU32(34);source.add(0x144).writeU32(Number(record.id));source.add(0x148).writeU64(uint64(record.serverId));source.add(0x150).writeU64(uint64(record.sortSequence));source.add(0x158).writeU32(34);source.add(0x164).writeU32(record.timestamp);source.add(0x170).writeU64(uint64(record.id));
-    if(record.packed.length){const data=Memory.alloc(record.packed.length);data.writeByteArray(record.packed);if(!voiceFunction('parsePacked','uchar',['pointer','pointer','int'])(source.add(0x1f8),data,record.packed.length))throw Error('native_message_decode_failed');}
+    for(const [offset,text] of [[0x18,from],[0x38,to],[0x58,record.sender||from],[layout.content,record.content],[layout.source,record.source]])assignEmptyString(source.add(offset),text);
+    source.add(0xc).writeU32(34);
+    source.add(layout.localId).writeU32(Number(record.id));
+    source.add(layout.serverId).writeU64(uint64(record.serverId));
+    source.add(layout.sortSequence).writeU64(uint64(record.sortSequence));
+    source.add(layout.type).writeU32(34);
+    source.add(layout.timestamp).writeU32(record.timestamp);
+    source.add(layout.identifier).writeU64(uint64(record.id));
+    if(record.packed.length){const data=Memory.alloc(record.packed.length);data.writeByteArray(record.packed);if(!voiceFunction('parsePacked','uchar',['pointer','pointer','int'])(source.add(layout.packed),data,record.packed.length))throw Error('native_message_decode_failed');}
     voiceFunction('parseMessage','void',['pointer','uchar'])(source,1);
-    const extension=source.add(0x288).readPointer();
+    const extension=source.add(layout.extension).readPointer();
     if(extension.isNull()||!extension.readPointer().equals(module.base.add(voiceProfile.voiceVtable))||extension.add(0x224).readU32()<1||extension.add(0x224).readU32()>60000)throw Error('native_voice_layout_unverified');
     const sourceReference=Memory.alloc(8);sourceReference.writePointer(source);
     voiceFunction('copyMessage','pointer',['pointer','pointer'])(owned,sourceReference);

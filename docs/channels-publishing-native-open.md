@@ -1,5 +1,15 @@
 # Native Channels page opening investigation
 
+## WeChat 4.2.1 build 270692
+
+On 2026-12-19, local `npx rea` 7.2.0 inspection identified AppEx 2.5.9.26380. The renderer SHA-256 was `3b97053f7949a6e06bdd61cc148341d56f7e20e3cb13e9fc505c70f1da177649`, not the one pinned for the 4.1.15 research copy. The arm64 resource framework UUID was `4C4C4481-5555-3144-A158-0558F425521A`. None of the four old AppEx signature checks matched at the corresponding on-disk locations. The ordinary managed copy had neither the Channels helper nor its renderer configuration.
+
+The older [publisher](../src/wechat_cli/backends/macos/channels_publisher.py) ran [form actions](../src/wechat_cli/backends/macos/assets/channels-publisher.js) in the embedded document, not through macOS Accessibility. With the signed-in 4.2.1 composer already open, REA’s screenshot-free `observe-native-ui` returned only the window, three window controls and a group. Neither a web area nor editable fields were exposed. A successful desktop login is not evidence that the CLI can control this page. The read-only profile continues to reject native posting before upload.
+
+A separate, supervised window workflow used local Vision recognition and JavaScript for Automation to operate the signed-in composer. After the video was selected in the open panel, the preview, hidden location, corrected title and original-work selection were verified. A single authorized submission appeared in the official video list with originality review pending. This establishes that the visible workflow works, not that the 4.1.15 renderer is compatible. The [CLI adapter](../src/wechat_cli/backends/macos/assets/channels-window.js) was subsequently tested offline, not by submitting another post.
+
+## Historical 4.1.15 investigation
+
 2026-10-16. This is a bounded static investigation of opening the publishing
 page in the already running research app. It does not validate a callable
 native URL-opening API and did not navigate, restart, or publish anything.

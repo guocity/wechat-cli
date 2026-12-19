@@ -33,7 +33,7 @@ The same small wheel contains both backend modules and their source assets; plat
 
 ### Download WeChat
 
-Tencent's update pages list desktop releases for [macOS](https://weixin.qq.com/updates?platform=mac&version=4.2.1) and [Windows](https://weixin.qq.com/updates?platform=windows&version=4.2.0). The managed installers are [WeChat 4.2.1 for Mac](https://dldir1v6.qq.com/weixin/Universal/Mac/WeChatMac_4.2.1.dmg) and [WeChat 4.2.0 for Windows](https://dldir1v6.qq.com/weixin/Universal/Windows/WeChatWin_4.2.0.exe).
+Tencent's update pages list desktop releases for [macOS](https://weixin.qq.com/updates?platform=mac&version=4.2.1) and [Windows](https://weixin.qq.com/updates?platform=windows&version=4.2.1). The managed installers are [WeChat 4.2.1 for Mac](https://dldir1v6.qq.com/weixin/Universal/Mac/WeChatMac_4.2.1.dmg) and [WeChat 4.2.1 for Windows](https://dldir1v6.qq.com/weixin/Universal/Windows/WeChatWin_4.2.1.exe).
 
 The package records these release pages in `compatibility/macos.json` and `compatibility/windows.json`. Use them to find future installers, then validate the exact vendor payload before changing the managed default.
 
@@ -45,11 +45,11 @@ On macOS, `setup` downloads WeChat **4.2.1 build 270692** from Tencent and Frida
 
 It adds Gadget, copies the prebuilt C++ helper, signs the copy, and records its location. `/Applications/WeChat.app` is not modified. No WeChat app, Gadget binary, credentials or account data are redistributed in the Python package.
 
-The macOS 4.2.1 profile supports **setup, startup, chat listing, message history, cached images, voice messages and files, and text send dry runs**. Sign in manually in WeChat. Sending, dictation, Moments, and Channels are unavailable with this read-only profile. The Mac App Store's 4.2.1 build 270627 is a different payload; use the default `setup` rather than `--source` with that app.
+The macOS 4.2.1 profile supports **setup, startup, chat listing, message history, cached images, voice messages and files, and text send dry runs**. Remembered-account login uses the visible WeChat login control when the launching app has Accessibility access; otherwise sign in manually. Channels covers, account-scoped cached MP4s and direct, complete MP4s are supported. The CLI can operate an [already-open Channels composer](docs/channels-publishing.md) with `--use-open-composer`. Cards requiring the native resolver, native Channels API publishing and management, sending, dictation, and Moments are unavailable on this read-only build. The Mac App Store's 4.2.1 build 270627 is a different payload; use the default `setup` rather than `--source` with that app.
 
 macOS requires **Apple Silicon**, **macOS 13+**, **Python 3.11+** (managed by uv when necessary), and **uv**. The package includes prebuilt native libraries, controls, and the SILK codec; Xcode Command Line Tools are not required for installation or use. Setup runs as your normal user; do not use `sudo uvx`.
 
-On **Windows x64**, `wechat-cli setup` downloads Tencent's verified **4.2.0.52** installer and extracts the portable app to `%LOCALAPPDATA%\wechat-cli\apps\WeChat-4.2.0.52` using Windows `tar.exe`. No prior WeChat installation is required. Python 3.11+ and uv are required; native operations need no compiler or external 7-Zip. The bridge attaches Frida to the verified main process and preserves the signed vendor binaries. Run as the signed-in desktop user. For SSH launches, the same user must also have an interactive Windows session.
+On **Windows x64**, `wechat-cli setup` targets Tencent's **4.2.1.57** installer and extracts the portable app to `%LOCALAPPDATA%\wechat-cli\apps\WeChat-4.2.1.57` using Windows `tar.exe`. **This profile is pending Windows testing**; [the previous live validation](docs/windows-validation.md) covers 4.2.0.52. No prior WeChat installation is required. Python 3.11+ and uv are required; native operations need no compiler or external 7-Zip. The bridge attaches Frida to the verified main process and preserves the signed vendor binaries. Run as the signed-in desktop user. For SSH launches, the same user must also have an interactive Windows session.
 
 Windows supports native chats/history, text/file/voice sending, cached media previews/downloads, local OCR and native voice recognition through the CLI, API and web interface. Media uses the active account’s cache and WeChat’s own codecs; download uncached attachments in WeChat first. OCR requires WeChat’s installed OCR plugin. Recognition can contact WeChat’s servers. `/api/capabilities` reports the available operations. Windows 11 x64 is live-tested; ARM Windows and Linux are unsupported.
 
@@ -57,7 +57,7 @@ On macOS CLI startup, the bridge automatically accepts WeChat's exact **“opene
 
 Quit other WeChat copies before starting the prepared app. Sign in through its normal WeChat window if needed. `start` launches that app and a persistent FastAPI/Uvicorn service. Later commands call the service and reuse its session; they do not log in again. `web` also starts the service if needed, then opens its local page. `stop` stops the Python service and leaves WeChat running and signed in.
 
-Before a new server starts, it checks the registered bridge against the package's managed release, currently **4.2.1 / build 270692** on macOS and **4.2.0.52** on Windows. Startup reuses a verified managed copy if available. Otherwise, it downloads and prepares the new version, then atomically switches the runtime configuration before launching it. macOS prints upgrade progress to stderr. The previous runtime pointer is saved as `previous-native-runtime.json`.
+Before a new server starts, it checks the registered bridge against the package's managed release, currently **4.2.1 / build 270692** on macOS and **4.2.1.57** on Windows. Startup reuses a verified managed copy if available. Otherwise, it downloads and prepares the new version, then atomically switches the runtime configuration before launching it. macOS prints upgrade progress to stderr. The previous runtime pointer is saved as `previous-native-runtime.json`.
 
 If WeChat is already running when an upgrade is needed, quit it and run `start` again. Startup enforces the single-instance rule and does not force-quit an app or replace a running bundle. A failed download, unexpected payload or preparation failure leaves the old runtime configuration intact and reports an error instead of silently starting the older version. Already-current copies require no update download. An existing running API session is reused; the check runs on the next new server startup, including `serve` and `web`.
 
@@ -309,7 +309,9 @@ or proxy is needed. See [setup, usage and current limits](docs/channels-playback
 
 ## Channels video publishing (experimental, macOS)
 
-The local API now provides `/api/channels/compose`, `/api/channels/post`,
+On **4.2.1**, open an empty Chinese 视频号助手 composer in the signed-in WeChat app. With Accessibility and Screen Recording enabled for your terminal, use `wechat-cli channels upload VIDEO.mp4 --use-open-composer --title 'Example' --description 'My video'`. This hides location. CLI uploads request **声明原创** by default; use `--no-declare-original` to opt out. Agreement acceptance requires `--accept-originality-terms`. Add `--post` only to submit. See [window workflow and limits](docs/channels-publishing.md).
+
+On the **4.1.15 research runtime**, the local API provides `/api/channels/compose`, `/api/channels/post`,
 `/api/channels/publish`, and read-only `/api/channels/status`. It reuses the
 prepared Channels research app. Compose/post start the configured app, use native
 remembered-account login by default, and request the embedded composer automatically

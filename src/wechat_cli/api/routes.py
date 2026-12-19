@@ -45,7 +45,16 @@ Key = Annotated[str | None, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-
 
 
 def channels_backend(svc):
-    if not svc.backend.capabilities().get("channelsPosting"):
+    capabilities = svc.backend.capabilities()
+    if not capabilities.get("channelsPosting"):
+        if capabilities.get("protocol") == "wechat-macos" and capabilities.get("readOnly"):
+            raise AppError(
+                "native_feature_unavailable",
+                "This read-only macOS build has no compatible Channels browser helper. "
+                "On 4.2.1, use channels upload --use-open-composer with an empty WeChat composer. "
+                "No action was taken.",
+                424,
+            )
         raise AppError(
             "native_feature_unavailable", "Channels publishing requires the macOS research runtime", 424
         )
