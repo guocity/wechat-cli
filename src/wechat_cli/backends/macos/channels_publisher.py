@@ -26,7 +26,7 @@ from .processes import process_snapshot
 from .setup import ASSETS, load_runtime
 
 MAX_VIDEO = 64 * 1024**2
-MAX_LOCAL_VIDEO = 256 * 1024**2
+MAX_LOCAL_VIDEO = 2 * 1024**3
 IDENTIFY = """JSON.stringify({match:typeof location!=='undefined' &&
  location.origin==='https://channels.weixin.qq.com' &&
  ['/platform/post/create','/micro/content/post/create'].includes(location.pathname)})"""
@@ -300,7 +300,7 @@ def video_source(payload):
         info = os.fstat(file.fileno())
         if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_LOCAL_VIDEO:
             raise AppError(
-                "file_too_large", "Local Channels videos must be regular files of 1 byte to 256 MiB", 413
+                "file_too_large", "Local Channels videos must be regular files of 1 byte to 2 GiB", 413
             )
         with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
             if not complete_mp4(data):

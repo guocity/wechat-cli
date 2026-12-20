@@ -35,7 +35,7 @@ def health(directory, port):
 def ensure_server(directory, port, timeout=75):
     with lock_file(directory / "launch.lock"):
         try:
-            return health(directory, port)
+            return {**health(directory, port), "reused": True}
         except AppError as error:
             if error.code != "api_unavailable":
                 raise

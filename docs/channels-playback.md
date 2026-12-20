@@ -1,6 +1,6 @@
 # Channels playback and MP4 download on macOS
 
-On the standard macOS 4.2.1 bridge, covers work and full downloads first check the private account/message cache, then the card’s own approved CDN URL. Only complete MP4s are accepted. A rejected URL or encrypted response cannot be resolved by this build. A successful cover download does not establish MP4 availability. The native resolver described below requires the 4.1.15 research runtime.
+On the standard macOS 4.2.1 bridge, covers work and full downloads first check the private account/message cache, then the card’s own approved CDN URL. Only complete MP4s are accepted. A rejected URL or encrypted response cannot be resolved by this build. A successful cover download or playback inside WeChat does not establish MP4 availability. `channels_video_unavailable` with HTTP 400, 401, 403, 404 or 410 means the CDN rejected the shared card's video URL. Network and server failures instead return `media_download_failed`. Neither error saves a cover or recording as a video. The native resolver described below requires the 4.1.15 research runtime.
 
 The web viewer displays covers automatically and supports **Play video** and
 **Download MP4** for Channels cards shared in chat. Plain `uvx wechat-cli` uses

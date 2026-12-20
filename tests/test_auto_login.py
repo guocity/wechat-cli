@@ -7,6 +7,27 @@ def native_backend(tmp_path):
     return backend
 
 
+def test_start_retries_saved_login_on_running_421_service(tmp_path, monkeypatch):
+    from wechat_cli import cli
+
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    monkeypatch.setattr(cli, "ensure_server", lambda *_: {"reused": True})
+    states = iter([False, True, True])
+    monkeypatch.setattr(
+        cli.ApiClient,
+        "request",
+        lambda *_: {"state": "native_ready", "build": "270692", "accountAvailable": next(states)},
+    )
+    calls = []
+    monkeypatch.setattr(
+        "wechat_cli.backends.macos.controls.Controls.invoke",
+        lambda self, action: calls.append(action) or {"loginStarted": True},
+    )
+    for args in [["start"], []]:
+        assert cli.main(["--data-dir", str(tmp_path), *args]) == 0
+    assert calls == ["login.saved"]
+
+
 def test_signed_in_account_does_not_start_login(tmp_path):
     backend = native_backend(tmp_path)
     backend.status = lambda: {"accountAvailable": True}

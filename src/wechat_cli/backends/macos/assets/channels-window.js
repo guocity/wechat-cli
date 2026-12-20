@@ -1,4 +1,35 @@
-// macOS JavaScript for Automation. Only operate an already-open, empty Chinese composer.
+// macOS JavaScript for Automation. Only populate a verified empty Chinese composer.
+const postingURL = 'https://channels.weixin.qq.com/platform/post/create';
+
+function openPostingLink(ui, name) {
+  if (!ui.inChat(name)) {
+    const row = one(ui.read().rows, r => r.text === name && r.x < 290 && r.y > 52, 'link');
+    ui.click(row);
+  }
+  requireState(ui.inChat(name) && ui.hasPostingLink(), 'link');
+  const link = one(ui.read().rows, r => r.text === postingURL && r.left > 300, 'link');
+  requireState(ui.inChat(name) && ui.hasPostingLink(), 'link');
+  ui.click(link);
+}
+
+function waitForComposer(ui) {
+  let loginRequested = false;
+  for (let i = 0; i < 45; i++) {
+    ui.wait(0.7);
+    let page;
+    try { page = ui.read(); } catch (error) {
+      // A native authorization dialog temporarily takes focus. Never click it.
+      if (error.message === 'composer' || (loginRequested && error.message === 'focus')) continue;
+      throw error;
+    }
+    if (page.rows.some(r => r.text === '视频描述')) return;
+    if (!loginRequested && page.rows.some(r => r.text === '登录视频号助手')) {
+      ui.click(one(page.rows, r => r.text === '微信快捷登录', 'composer'));
+      loginRequested = true;
+    }
+  }
+  throw new Error('composer');
+}
 function requireState(ok, code = 'form') {
   if (!ok) throw new Error(code);
 }
@@ -30,6 +61,14 @@ function compose(ui, request) {
   label('添加描述');
   titleField();
   label('视频描述');
+  if (!has('保存草稿') && !has('发表')) {
+    ui.scroll(label('位置'), Math.max(0, label('视频描述').y - 110));
+    refreshed();
+    videoTile();
+    label('添加描述');
+    titleField();
+    label('视频描述');
+  }
   label('保存草稿');
   requireState(!has('删除') && !has('取消上传') && !page.orange(label('发表'), -40, 0), 'composer');
   if (!has('不显示位置')) {
@@ -71,12 +110,22 @@ function compose(ui, request) {
     if (!original || options.acceptOriginalityTerms !== true) {
       return {status: 'action_required', reason: 'originality_terms'};
     }
-    const terms = one(page.rows, r => ['我已阅读并同意', '原创声明须知', '使用条款'].every(s => r.text.includes(s)));
-    const cancel = label('取消');
-    const confirm = one(page.rows, r => r.text === '声明原创' && Math.abs(r.y - cancel.y) < 8);
-    requireState(terms.y < confirm.y && confirm.x > cancel.x);
-    // The checkbox may be merged into the OCR line. Do not infer consent from the button alone.
-    if (!page.orange(terms, 10 - terms.width / 2, 0) || !page.orange(confirm, -46, 0)) {
+    const agreement = () => {
+      label('原创权益');
+      const terms = one(page.rows, r => ['我已阅读并同意', '原创声明须知', '使用条款'].every(s => r.text.includes(s)));
+      const cancel = label('取消');
+      const confirm = one(page.rows, r => r.text === '声明原创' && Math.abs(r.y - cancel.y) < 8);
+      requireState(terms.y < confirm.y && confirm.x > cancel.x);
+      // Vision merges the checkbox into the beginning of the agreement line.
+      return {terms, confirm, dx: 10 - terms.width / 2};
+    };
+    let {terms, confirm, dx} = agreement();
+    if (!page.orange(terms, dx, 0) && !page.orange(confirm, -46, 0)) {
+      ui.click(terms, dx, 0);
+      refreshed();
+      ({terms, confirm, dx} = agreement());
+    }
+    if (!page.orange(terms, dx, 0) || !page.orange(confirm, -46, 0)) {
       return {status: 'action_required', reason: 'originality_terms'};
     }
     ui.click(confirm);
@@ -120,7 +169,7 @@ function descendants(root, match) {
   }
 }
 
-function readPage(image, bounds) {
+function readPage(image, bounds, mainWindow = false) {
   const request = $.VNRecognizeTextRequest.alloc.init;
   request.recognitionLanguages = $(['zh-Hans', 'en-US']);
   request.usesLanguageCorrection = false;
@@ -136,7 +185,7 @@ function readPage(image, bounds) {
     rows.push({text: ObjC.unwrap(item.topCandidates(1).firstObject.string), left, width,
       x: left + width / 2, y: (1 - origin.y - size.height / 2) * bounds.Height});
   }
-  requireState(rows.some(r => r.y < 48 && r.text.includes('视频号助手')), 'composer');
+  if (!mainWindow) requireState(rows.some(r => r.y < 48 && r.text.includes('视频号助手')), 'composer');
   const bitmap = $.NSBitmapImageRep.alloc.initWithCGImage(image);
   function orange(point, dx, dy) {
     let count = 0;
@@ -150,7 +199,7 @@ function readPage(image, bounds) {
   return {rows, orange, height: bounds.Height};
 }
 
-function windowUI(request) {
+function windowUI(request, mainWindow = false) {
   const pid = request.pid, app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
   requireState($.AXIsProcessTrusted(), 'permission');
   requireState(ObjC.unwrap(app.executableURL.path) === request.executable, 'focus');
@@ -158,8 +207,11 @@ function windowUI(request) {
   const wins = ax(root, 'AXWindows'), candidates = [];
   for (let i = 0; wins && i < wins.count; i++) {
     const win = wins.objectAtIndex(i);
-    if (ObjC.unwrap(ax(win, 'AXTitle')) === 'WeChat (Window)') candidates.push(win);
+    const title = ObjC.unwrap(ax(win, 'AXTitle'));
+    if (mainWindow && title === 'WeChat (Window)') throw new Error('composer');
+    if (title === (mainWindow ? 'WeChat' : 'WeChat (Window)')) candidates.push(win);
   }
+  if (!mainWindow && !candidates.length) throw new Error('missing');
   requireState(candidates.length === 1, 'composer');
   app.activateWithOptions(3);
   delay(0.3);
@@ -184,7 +236,7 @@ function windowUI(request) {
     guard();
     const image = $.CGWindowListCreateImage($.CGRectNull, 8, id, 1);
     requireState(image && $.CGImageGetWidth(image) > 0, 'permission');
-    return readPage(image, b);
+    return readPage(image, b, mainWindow);
   }
   function mouse(point, dx = 0, dy = 0, moveOnly = false) {
     guard();
@@ -276,6 +328,15 @@ function windowUI(request) {
     $.CGEventPost(0, $.CGEventCreateScrollWheelEvent(null, 0, 1, -Math.round(amount)));
     delay(0.8);
   }
+  if (mainWindow) {
+    const attr = (el, name) => ObjC.unwrap(ax(el, name));
+    const inChat = name => descendants(candidates[0], el =>
+      attr(el, 'AXIdentifier') === 'current_chat_name_label' && attr(el, 'AXValue') === name);
+    const hasPostingLink = () => descendants(candidates[0], el =>
+      attr(el, 'AXIdentifier') === 'chat_bubble_item_view' && attr(el, 'AXTitle') === postingURL &&
+      attr(ax(el, 'AXParent'), 'AXIdentifier') === 'chat_message_list');
+    return {read, click: mouse, inChat, hasPostingLink};
+  }
   return {read, click: mouse, wait: delay, fill, pick, scroll, submit: mouse};
 }
 
@@ -286,7 +347,21 @@ function run() {
   const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
   const request = JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)));
   try {
-    return JSON.stringify(compose(windowUI(request), request));
+    let ui;
+    if (request.fileTransferName) {
+      openPostingLink(windowUI(request, true), request.fileTransferName);
+      for (let i = 0; i < 20 && !ui; i++) {
+        delay(0.4);
+        try { ui = windowUI(request); } catch (error) {
+          if (error.message !== 'missing') throw error;
+        }
+      }
+      requireState(ui, 'composer');
+      waitForComposer(ui);
+    } else {
+      ui = windowUI(request);
+    }
+    return JSON.stringify(compose(ui, request));
   } catch (error) {
     return JSON.stringify({error: error.message});
   }

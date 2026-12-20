@@ -1,11 +1,11 @@
 # Channels video publishing API (experimental, macOS)
 
-## macOS 4.2.1: use an open composer from the CLI
+## macOS 4.2.1: open or reuse the composer from the CLI
 
 The 4.2.1 bridge (build 270692) has no compatible page helper. `channelsPosting: false` refers to the native HTTP API. For a local MP4, the CLI has a separate, experimental `--use-open-composer` mode. It uses JavaScript for Automation, macOS Accessibility and on-device Vision text recognition, not an external browser or a second login.
 
-1. Sign in to the managed WeChat. Allow Accessibility and Screen Recording for the app launching the CLI. Open one empty **视频号助手 → 发表动态** window in WeChat. Use the Chinese interface at normal scale, with the upload tile, empty fields and bottom buttons visible.
-2. Choose a local MP4 (up to 256 MiB), a short title (up to 16 characters, no period) and a short, single-line description. Keep the file unchanged. The CLI hides the location, requests **声明原创** by default, and uses the system file picker. Use `--no-declare-original` for non-original content. It does not accept agreements by default.
+1. Sign in to the managed WeChat. Allow Accessibility and Screen Recording for the app launching the CLI. With no mini-browser open, the CLI can open `https://channels.weixin.qq.com/platform/post/create` from **File Transfer** (文件传输助手). Send that exact URL there once as plain text and keep it visible among the last 100 messages. The CLI never sends the link. It can select the visible chat and request 微信快捷登录; complete any authorization in WeChat. Alternatively leave one empty **视频号助手 → 发表动态** window open. Use the Chinese composer at normal scale with the upload tile and empty fields visible. The CLI scrolls to reveal the bottom buttons if needed.
+2. Choose a local MP4 (up to 2 GiB), a short title (up to 16 characters, no period) and a short, single-line description. Keep the file unchanged. The CLI hides the location, requests **声明原创** by default, and uses the system file picker. Use `--no-declare-original` for non-original content. It does not accept agreements by default.
 3. Leave the window untouched while the command runs. Each capture stays in memory. The CLI briefly uses the clipboard to paste text, then restores it if unchanged.
 
 ```sh
@@ -13,7 +13,7 @@ wechat-cli channels upload ~/Movies/example.mp4 --use-open-composer \
   --title 'Example' --description 'My example video' --key example-draft-001
 ```
 
-This prepares an upload without clicking Publish. To submit a **new** upload, include `--post` in the initial command with a unique key. Only if you have read and accepted both originality documents for that upload, add `--accept-originality-terms`. The command stops for unverified fields, dialogs, an unexpected layout, a lost window, or an unsupported picker. Long or wrapped text and OCR mismatches can prevent completion.
+This prepares an upload without clicking Publish. To submit a **new** upload, include `--post` in the initial command with a unique key. Only if you have read and accepted both originality documents for that upload, add `--accept-originality-terms`. This allows the CLI to check the agreement box and confirm the declaration after verifying both controls. The command stops for unverified fields, dialogs, an unexpected layout, a lost window, or an unsupported picker. Long or wrapped text and OCR mismatches can prevent completion.
 
 `action_required`, `processing` and `ready` leave the current upload for review in WeChat. Finish there rather than uploading again. `submission_requested` means one click, not server confirmation. The local ledger deduplicates requests by key for 24 hours within the data directory, including across account switches; retry only with the same file, options and key. This mode does not create an API session or enable management commands. See [the 4.2.1 investigation](channels-publishing-native-open.md#wechat-421-build-270692).
 
@@ -95,7 +95,7 @@ All requests use the existing local API Bearer token. Mutations also require
 | POST | `/api/channels/publish` | `sessionId` from a prepared upload |
 
 Videos must be complete MP4 files. Use `videoPath` with an absolute path on the
-server machine for videos **up to 256 MiB**. The server maps the file read-only
+server machine for videos **up to 2 GiB**. The server maps the file read-only
 and transfers bounded chunks, preserving the original filename. Keep the file
 unchanged until the upload finishes. Alternatively, send `dataBase64` for videos
 **up to 64 MiB**. Supply exactly one source. WeChat

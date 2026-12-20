@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import http.client
 import io
 import re
 import subprocess
@@ -145,7 +146,11 @@ def download_media(raw, *, maximum=MAX_MEDIA, with_name=False):
             if error.code in {301, 302, 303, 307, 308} and error.headers.get("Location"):
                 url = cdn_url(urljoin(url, error.headers["Location"]))
                 continue
-            raise AppError("media_download_failed", "WeChat CDN could not return this media", 502) from None
+            raise AppError("media_download_failed", f"WeChat CDN returned HTTP {error.code}", 502) from error
+        except http.client.HTTPException:
+            raise AppError(
+                "media_download_failed", "Invalid or interrupted WeChat CDN response", 502
+            ) from None
         except OSError:
             raise AppError("media_download_failed", "Cannot reach the WeChat CDN", 502) from None
     raise AppError("media_download_failed", "Too many CDN redirects", 502)
@@ -189,10 +194,16 @@ def read_channels(message, variant):
     try:
         data, name = download_media(remote, maximum=128 * 1024**2, with_name=True)
     except AppError as error:
-        if variant == "full" and error.code == "media_download_failed":
+        cause = error.__cause__
+        if (
+            variant == "full"
+            and isinstance(cause, urllib.error.HTTPError)
+            and cause.code in {400, 401, 403, 404, 410}
+        ):
             raise AppError(
                 "channels_video_unavailable",
-                "WeChat CDN rejected this card's video URL. Its cover can still be displayed, but this message cannot currently supply an MP4.",
+                f"WeChat CDN rejected this shared video's URL (HTTP {cause.code}). "
+                "The card cannot supply an MP4, even if playback works inside WeChat.",
                 502,
             ) from None
         raise

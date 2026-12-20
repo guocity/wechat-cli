@@ -61,7 +61,7 @@
     if (command.action === 'chunk') {
       if (state.attached || state.bytes !== command.offset) throw Error('channels_upload_sequence');
       const raw = atob(command.data), bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
-      if (state.bytes + bytes.length > 256 * 1024 * 1024) throw Error('channels_upload_too_large');
+      if (state.bytes + bytes.length > 2 * 1024 * 1024 * 1024) throw Error('channels_upload_too_large');
       state.chunks.push(bytes); state.bytes += bytes.length;
     } else if (command.action === 'attach') {
       if (state.attached || state.bytes !== command.size) throw Error('channels_upload_sequence');

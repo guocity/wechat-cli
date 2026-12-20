@@ -114,6 +114,21 @@ def test_channels_video_and_cover_are_separate(monkeypatch):
     assert calls == ["https://finder.video.qq.com/video", "https://finder.video.qq.com/cover"]
 
 
+@pytest.mark.parametrize("status,code", [(400, "channels_video_unavailable"), (503, "media_download_failed")])
+def test_channels_reports_cdn_status_without_exposing_url(monkeypatch, status, code):
+    from wechat_cli.core import media
+
+    def reject(self, url, timeout):
+        raise media.urllib.error.HTTPError(url, status, "rejected", {}, None)
+
+    monkeypatch.setattr(media.urllib.request.OpenerDirector, "open", reject)
+    monkeypatch.setattr(media, "ssl_context", lambda: None)
+    with pytest.raises(AppError, match=f"HTTP {status}") as exc:
+        media.read_channels(channel_message(url="https://wxapp.tc.qq.com/video?token=private"), "full")
+    assert exc.value.code == code
+    assert "private" not in str(exc.value)
+
+
 def test_channels_rejects_encrypted_or_truncated_video(monkeypatch):
     from wechat_cli.core import media
 

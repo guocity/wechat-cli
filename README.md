@@ -18,7 +18,7 @@ uvx wechat-cli web
 On macOS, startup automatically opens the remembered account when WeChat offers
 “Open WeChat”, then waits for the native account to become available. If WeChat
 requires a QR scan or phone confirmation, complete that in WeChat. Existing signed-in
-sessions are reused.
+sessions are reused. On macOS 4.2.1, `wechat-cli start` also retries the saved-account button if the local service was already running but signed out.
 
 `moments` reads the macOS native feed and returns `items[].displayText`.
 `--all` scrolls the feed until no further posts are observed, up to 1000 posts
@@ -45,7 +45,7 @@ On macOS, `setup` downloads WeChat **4.2.1 build 270692** from Tencent and Frida
 
 It adds Gadget, copies the prebuilt C++ helper, signs the copy, and records its location. `/Applications/WeChat.app` is not modified. No WeChat app, Gadget binary, credentials or account data are redistributed in the Python package.
 
-The macOS 4.2.1 profile supports **setup, startup, chat listing, message history, cached images, voice messages and files, and text send dry runs**. Remembered-account login uses the visible WeChat login control when the launching app has Accessibility access; otherwise sign in manually. Channels covers, account-scoped cached MP4s and direct, complete MP4s are supported. The CLI can operate an [already-open Channels composer](docs/channels-publishing.md) with `--use-open-composer`. Cards requiring the native resolver, native Channels API publishing and management, sending, dictation, and Moments are unavailable on this read-only build. The Mac App Store's 4.2.1 build 270627 is a different payload; use the default `setup` rather than `--source` with that app.
+The macOS 4.2.1 profile supports **setup, startup, chat listing, message history, cached images, voice messages and files, and text send dry runs**. Remembered-account login uses the visible WeChat login control when the launching app has Accessibility access; otherwise sign in manually. Channels covers, account-scoped cached MP4s and direct, complete MP4s are supported. The CLI can [open or reuse the Channels composer](docs/channels-publishing.md) with `--use-open-composer`. Cards requiring the native resolver, native Channels API publishing and management, sending, dictation, and Moments are unavailable on this read-only build. The Mac App Store's 4.2.1 build 270627 is a different payload; use the default `setup` rather than `--source` with that app.
 
 macOS requires **Apple Silicon**, **macOS 13+**, **Python 3.11+** (managed by uv when necessary), and **uv**. The package includes prebuilt native libraries, controls, and the SILK codec; Xcode Command Line Tools are not required for installation or use. Setup runs as your normal user; do not use `sudo uvx`.
 
@@ -309,14 +309,14 @@ or proxy is needed. See [setup, usage and current limits](docs/channels-playback
 
 ## Channels video publishing (experimental, macOS)
 
-On **4.2.1**, open an empty Chinese 视频号助手 composer in the signed-in WeChat app. With Accessibility and Screen Recording enabled for your terminal, use `wechat-cli channels upload VIDEO.mp4 --use-open-composer --title 'Example' --description 'My video'`. This hides location. CLI uploads request **声明原创** by default; use `--no-declare-original` to opt out. Agreement acceptance requires `--accept-originality-terms`. Add `--post` only to submit. See [window workflow and limits](docs/channels-publishing.md).
+On **4.2.1**, keep the official [posting link](https://channels.weixin.qq.com/platform/post/create) visible in File Transfer for automatic opening, or open an empty Chinese 视频号助手 composer in WeChat. With Accessibility and Screen Recording enabled for your terminal, use `wechat-cli channels upload VIDEO.mp4 --use-open-composer --title 'Example' --description 'My video'`. This hides location. CLI uploads request **声明原创** by default; use `--no-declare-original` to opt out. Agreement acceptance requires `--accept-originality-terms`. Add `--post` only to submit. See [window workflow and limits](docs/channels-publishing.md).
 
 On the **4.1.15 research runtime**, the local API provides `/api/channels/compose`, `/api/channels/post`,
 `/api/channels/publish`, and read-only `/api/channels/status`. It reuses the
 prepared Channels research app. Compose/post start the configured app, use native
 remembered-account login by default, and request the embedded composer automatically
 on the verified 4.1.15 runtime. Channels account or phone verification may still be required.
-MP4 limits are 256 MiB from a local `videoPath` or 64 MiB as base64;
+MP4 limits are 2 GiB from a local `videoPath` or 64 MiB as base64;
 submission receipts do not confirm publication. A 208,460,041-byte MP4 upload and
 publication were verified in the Channels content list on 2026-10-17. See [setup, examples, and limits](docs/channels-publishing.md).
 

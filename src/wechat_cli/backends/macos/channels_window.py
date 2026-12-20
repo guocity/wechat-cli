@@ -1,4 +1,4 @@
-"""Opt-in CLI automation of the existing macOS Channels composer, not a native write RPC."""
+"""Opt-in CLI automation of the macOS Channels composer, not a native write RPC."""
 
 import hashlib
 import json
@@ -19,11 +19,27 @@ from .setup import ASSETS, check_payload, load_runtime
 
 ERRORS = {
     "permission": "Allow Accessibility and Screen Recording for the launching app in macOS Settings.",
-    "composer": "Open one empty 视频号助手 publishing window in WeChat, with the upload tile visible.",
+    "missing": "WeChat mini-browser is not open.",
+    "link": "Keep the official posting link visible in File Transfer, or open the empty composer in WeChat.",
+    "composer": "Check Channels sign-in and keep one empty 视频号助手 publishing window visible.",
     "focus": "WeChat lost focus or the composer moved. Inspect the existing draft before continuing.",
     "picker": "Could not verify the exact MP4 in WeChat’s file picker. Check the open dialog.",
     "form": "Could not verify the composer fields or settings. Inspect WeChat; no Publish click was made.",
 }
+
+
+def _posting_chat(client):
+    chats = client.chats()["items"]
+    name = next((c.get("displayName") for c in chats if c["id"] == "filehelper"), None)
+    if name not in {"File Transfer", "文件传输助手"} or sum(c.get("displayName") == name for c in chats) != 1:
+        raise AppError("channels_window_link", ERRORS["link"], 409)
+    url = "https://channels.weixin.qq.com/platform/post/create"
+    if not any(
+        item.get("to") == "filehelper" and item.get("kind") == "text" and item.get("content") == url
+        for item in client.messages("filehelper", 100)["items"]
+    ):
+        raise AppError("channels_window_link", ERRORS["link"], 409)
+    return name
 
 
 def _run_window(request):
@@ -84,7 +100,13 @@ def upload_in_window(directory, client, payload, *, key, post):
         pid = check_instance(executable)
         if not pid:
             raise AppError("wechat_closed", "The configured WeChat is not running", 409)
-        return _run_window({**data, "post": post, "pid": pid, "executable": str(executable)})
+        request = {**data, "post": post, "pid": pid, "executable": str(executable)}
+        try:
+            return _run_window(request)
+        except AppError as error:
+            if error.code != "channels_window_missing":
+                raise
+        return _run_window({**request, "fileTransferName": _posting_chat(client)})
 
     # Scope the key to the entire data directory so switching accounts cannot repeat a public action.
     with lock_file(directory / "channels-window.lock", blocking=False):

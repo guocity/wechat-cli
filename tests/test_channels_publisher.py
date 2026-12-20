@@ -34,6 +34,26 @@ def test_invalid_video(encoded):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Window upload uses a POSIX local file mapping")
+def test_posting_chat_requires_unique_file_transfer_and_exact_outgoing_link():
+    from wechat_cli.backends.macos.channels_window import _posting_chat
+
+    chats = [{"id": "filehelper", "displayName": "File Transfer"}]
+    message = {
+        "to": "filehelper",
+        "kind": "text",
+        "content": "https://channels.weixin.qq.com/platform/post/create",
+    }
+    client = SimpleNamespace(chats=lambda: {"items": chats}, messages=lambda *_: {"items": [message]})
+    assert _posting_chat(client) == "File Transfer"
+    message["content"] += "?redirect=other"
+    with pytest.raises(AppError):
+        _posting_chat(client)
+    message["content"] = message["content"].split("?")[0]
+    chats.append({"id": "other", "displayName": "File Transfer"})
+    with pytest.raises(AppError):
+        _posting_chat(client)
+
+
 def test_open_composer_replays_once_and_detects_changed_file(tmp_path, monkeypatch):
     from wechat_cli.backends.macos import channels_window as window
 
@@ -195,10 +215,16 @@ def test_local_source_requires_exactly_one_absolute_path():
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Channels local video mapping is POSIX-only")
-def test_local_file_size_bound_before_mapping(tmp_path, monkeypatch):
+def test_local_file_size_bound_before_mapping(tmp_path):
     path = tmp_path / "large.mp4"
-    path.write_bytes(mp4())
-    monkeypatch.setattr(publisher, "MAX_LOCAL_VIDEO", 1)
+    limit = 2 * 1024**3
+    with path.open("wb") as file:
+        file.write(mp4() + b"\0\0\0\0free")
+        file.truncate(limit)
+    with publisher.video_source({"videoPath": str(path)}) as (data, _):
+        assert len(data) == limit
+    with path.open("ab") as file:
+        file.write(b"\0")
     with pytest.raises(AppError) as error:
         with publisher.video_source({"videoPath": str(path)}):
             pass

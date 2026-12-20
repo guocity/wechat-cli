@@ -108,7 +108,7 @@ def parser():
     upload.add_argument(
         "--use-open-composer",
         action="store_true",
-        help="Use local window recognition in the already-open WeChat 4.2.1 macOS composer; hide location",
+        help="Use the WeChat 4.2.1 macOS composer or open it from a saved File Transfer link; hide location",
     )
     upload.add_argument("--post", action="store_true", help="Publish once upload and settings are ready")
     upload.add_argument("--wait-seconds", type=int, choices=range(0, 121), default=120, metavar="0..120")
@@ -224,7 +224,13 @@ def run(args):
             raise AppError("invalid_input", "Cannot accept originality terms with --no-declare-original")
         if args.use_open_composer and sys.platform != "darwin":
             raise AppError("unsupported_platform", "The open composer requires macOS WeChat 4.2.1", 424)
-    ensure_server(directory, port)
+    service = ensure_server(directory, port)
+    if command == "start" and sys.platform == "darwin" and service.get("reused"):
+        from wechat_cli.backends.macos.backend import login_visible_account
+        from wechat_cli.backends.macos.controls import Controls
+
+        client = ApiClient(directory, port)
+        login_visible_account(Controls(directory), lambda: client.request("/api/native/status"))
     if command in {"start", "web"}:
         url = f"http://127.0.0.1:{port}/"
         if command == "web" and not args.no_open:

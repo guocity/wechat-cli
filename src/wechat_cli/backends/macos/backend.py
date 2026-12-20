@@ -26,6 +26,38 @@ def setup(directory, **kwargs):
         return prepare_setup(directory, **kwargs)
 
 
+def login_visible_account(controls, get_status):
+    status = get_status()
+    if (
+        status.get("accountAvailable")
+        or status.get("state") != "native_ready"
+        or status.get("build") != "270692"
+    ):
+        return
+    try:
+        # Only press the remembered-account control, never QR or phone confirmation.
+        if not controls.invoke("login.saved").get("loginStarted"):
+            return
+    except AppError as error:
+        if error.code not in {"native_accessibility_required", "native_app_not_frontmost"}:
+            raise
+        return
+    wait_for_account(get_status)
+
+
+def wait_for_account(get_status):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        status = get_status()
+        if status.get("accountAvailable"):
+            return
+        native_login = status.get("autoLogin", {})
+        if native_login.get("savedAccountAvailable") is False or native_login.get("failure"):
+            return
+        time.sleep(0.25)
+    # Keep the service available when native login requires phone confirmation.
+
+
 class MacOSBackend:
     name = "macos"
 
@@ -73,26 +105,9 @@ class MacOSBackend:
         if result.get("savedAccountAvailable") is False or result.get("failure"):
             return
         if not result.get("supported"):
-            if status.get("state") != "native_ready" or status.get("build") != "270692":
-                return
-            try:
-                # Only press the remembered-account control, never QR or phone confirmation.
-                if not self.controls.invoke("login.saved").get("loginStarted"):
-                    return
-            except AppError as error:
-                if error.code not in {"native_accessibility_required", "native_app_not_frontmost"}:
-                    raise
-                return
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline:
-            status = self.status()
-            if status.get("accountAvailable"):
-                return
-            native_login = status.get("autoLogin", {})
-            if native_login.get("savedAccountAvailable") is False or native_login.get("failure"):
-                return
-            time.sleep(0.25)
-        # Keep the service available when native login requires phone confirmation.
+            login_visible_account(self.controls, self.status)
+        else:
+            wait_for_account(self.status)
 
     def is_alive(self):
         return bool(
